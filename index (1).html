@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Darts Counter</title>
+<meta name="claude:search" content="Compteur de fléchettes pour téléphone : profils de joueurs, parties de 301, 501 ou 701 avec double out, cible tactile pour saisir chaque lancer et suggestions de finish (par exemple T20, S20, D20). Option caméra : détection automatique des fléchettes (expérimentale). Ressemble à une appli de scoring de darts.">
+<style>
+:root{--bg:#fafafa;--fg:#161616;--card:#ececec;--mut:#6b6b6b;--acc:#c62828;--onacc:#fff;--ok:#fff3c4;--okfg:#4a3b00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--fg:#f2f2f2;--card:#272727;--mut:#a5a5a5;--ok:#4a3b00;--okfg:#ffe9a3}}
+:root[data-theme="dark"]{--bg:#121212;--fg:#f2f2f2;--card:#272727;--mut:#a5a5a5;--ok:#4a3b00;--okfg:#ffe9a3}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{height:100%;display:flex;flex-direction:column;max-width:520px;margin:0 auto}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px}
+header h2{flex:1;margin:0;font-size:20px}
+button{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:10px;padding:10px 14px}
+button.p{background:var(--acc);color:var(--onacc)}
+button:disabled{opacity:.4}
+.sc{flex:1;overflow:auto;padding:0 12px 12px}
+.row{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid var(--card)}
+.row .g{flex:1;font-size:18px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--acc);color:var(--onacc);display:flex;align-items:center;justify-content:center}
+.mut{color:var(--mut);text-align:center;padding:24px}
+.home{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:24px;text-align:center}
+.home h1{margin:0 0 24px}.home button{padding:16px;font-size:18px}
+.seg{display:flex;gap:6px;margin:8px 0}.seg button{flex:1}.seg .on{background:var(--acc);color:var(--onacc)}
+label.t{display:flex;align-items:center;gap:10px;padding:8px 0}
+label.t input{width:22px;height:22px}
+.ps{display:flex;gap:8px;overflow:auto;padding:4px 12px}
+.pc{min-width:116px;background:var(--card);border-radius:12px;padding:8px;text-align:center;border:2px solid transparent}
+.pc.on{border-color:var(--acc)}.pc big{display:block;font-size:34px;font-weight:700}
+.ch{display:flex;justify-content:center;gap:8px;padding:6px}
+.ch span{width:70px;text-align:center;padding:6px 0;border:1px solid var(--mut);border-radius:8px}
+.bn{height:48px;margin:4px 12px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px}
+.bn:not(:empty){background:var(--ok);color:var(--okfg)}
+#bw{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#cv{touch-action:manipulation}
+.ac{display:flex;gap:8px;padding:8px 12px}.ac button{flex:1;padding:12px 4px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.s{opacity:1}#toast.bad{background:#b71c1c}
+.ov{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+.md{background:var(--bg);border-radius:16px;padding:20px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px}
+.md h3,.md p{margin:0}
+.md input[type=text]{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--mut);background:var(--card);color:var(--fg)}
+.err{color:#e53935;min-height:1.2em;font-size:14px}
+#vw{position:relative;margin:0 12px;border-radius:12px;overflow:hidden;background:#000}
+#vw video{display:block;width:100%}
+#vw.sm{width:46%;margin:0 auto}
+.dt{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ffc107;border:2px solid #000}
+.cmsg{padding:4px 12px;font-size:14px;color:var(--mut)}
+@supports not (inset:0){.row>*+*,header>*+*,.ps>*+*,.ch>*+*,.ac>*+*,.seg>*+*,label.t>*+*{margin-left:8px}.home>*+*{margin-top:12px}.md>*+*{margin-top:10px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const ORD=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+const DP=[20,16,8,10,18,12,6,14,4,2,19,17,15,13,11,9,7,5,3,1],TC={20:15,19:17,18:19,17:21,16:23,15:25};
+let players=[],view='home',sel=[],cfg={start:501,dout:true,hints:true},G=null,M=null,del=0,mk=null,tt;
+try{players=JSON.parse(localStorage.getItem('dc_players')||'[]')}catch(e){}
+const save=()=>{try{localStorage.setItem('dc_players',JSON.stringify(players))}catch(e){}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lab=d=>d.s==0?'Raté':d.s==25?(d.m==2?'Bull':'25'):'SDT'[d.m-1]+d.s;
+const go=v=>{view=v;if(v=='home')G=null;R()};
+
+/* ---------- Calcul du score à partir d’un point sur la cible ---------- */
+function sc(x,y){const r=Math.hypot(x,y);if(r>1)return{s:0,m:1};if(r<=6.35/170)return{s:25,m:2};if(r<=15.9/170)return{s:25,m:1};
+let d=Math.atan2(x,-y)*180/Math.PI;if(d<0)d+=360;const s=ORD[Math.floor(((d+9)%360)/18)];
+return{s,m:r>=162/170?2:(r>=99/170&&r<=107/170)?3:1}}
+
+/* ---------- Suggestions de finish ---------- */
+const SH=[];for(let n=1;n<=20;n++){SH.push({s:n,m:1,c:10,f:10},{s:n,m:2,c:30,f:10+DP.indexOf(n)});const t=TC[n]||28;SH.push({s:n,m:3,c:t,f:t})}
+SH.push({s:25,m:1,c:30,f:30},{s:25,m:2,c:40,f:25});
+SH.sort((a,b)=>b.s*b.m-a.s*a.m||a.c-b.c);
+function srch(r,n){let b=null;
+if(n==1){for(const x of SH){if(x.s*x.m!=r||(cfg.dout&&x.m!=2))continue;if(!b||x.f<b.c)b={d:[x],c:x.f}}return b}
+const mr=cfg.dout?2:1;
+for(const x of SH){const q=r-x.s*x.m;if(q<mr)continue;const u=srch(q,n-1);if(!u)continue;const c=x.c+u.c;if(!b||c<b.c)b={d:[x,...u.d],c}}return b}
+function co(r,k){if(k<1||r<(cfg.dout?2:1))return null;for(let n=1;n<=Math.min(k,3);n++){const u=srch(r,n);if(u)return u.d}return null}
+
+/* ---------- Moteur X01 ---------- */
+function newG(){G={p:sel.map(id=>{const q=players.find(x=>x.id==id);return{n:q.n,r:cfg.start}}),cur:0,td:[],ts:cfg.start,fin:0,win:null,h:[]};mk=null}
+const snap=()=>JSON.stringify({r:G.p.map(p=>p.r),c:G.cur,td:G.td,ts:G.ts,f:G.fin,w:G.win});
+function und(){const h=G.h.pop();if(!h)return;const s=JSON.parse(h);G.p.forEach((p,i)=>p.r=s.r[i]);G.cur=s.c;G.td=s.td;G.ts=s.ts;G.fin=s.f;G.win=s.w;R()}
+function nxt(){G.cur=(G.cur+1)%G.p.length;G.td=[];G.ts=G.p[G.cur].r;cam.rm=1}
+function thr(d){G.h.push(snap());const P=G.p[G.cur];G.td.push(d);const n=P.r-d.s*d.m;
+if(n<0||(cfg.dout&&(n==1||(n==0&&d.m!=2)))){P.r=G.ts;nxt();return'bust'}
+P.r=n;if(n==0){G.fin=1;G.win=G.cur;return'win'}
+if(G.td.length==3)nxt();return'ok'}
+function tr(d){if(G.fin)return;const who=G.p[G.cur].n,st=thr(d);R();
+if(st=='bust')toast('Bust ! '+who+' : '+lab(d)+', volée annulée',1);else if(st=='ok')toast(who+' : '+lab(d)+' ('+d.s*d.m+')')}
+function eot(){if(!G.fin){nxt();R()}}
+function startG(){newG();view='game';R()}
+function toast(t,bad){const e=$('#toast');if(!e)return;e.textContent=t;e.className='s'+(bad?' bad':'');clearTimeout(tt);tt=setTimeout(()=>e.className='',bad?2000:900)}
+
+/* ---------- Profils ---------- */
+const norm=s=>s.trim().replace(/\s+/g,' ');
+function openM(id){const p=players.find(x=>x.id==id);M={id:id||null,v:p?p.n:''};R();setTimeout(()=>{const i=$('#ni');if(i){i.focus();i.select()}},50)}
+function okM(){const v=norm($('#ni').value);let e='';
+if(!v)e='Entre un prénom';else if(v.length>20)e='Maximum 20 caractères';
+else if(players.some(p=>p.id!=M.id&&p.n.toLowerCase()==v.toLowerCase()))e='Ce prénom existe déjà';
+if(e){$('#me').textContent=e;return}
+if(M.id)players.find(p=>p.id==M.id).n=v;else players.push({id:String(Date.now()),n:v});
+save();M=null;R()}
+function rm(id){players=players.filter(p=>p.id!=id);sel=sel.filter(x=>x!=id);del=0;save();R()}
+function tg(id){const i=sel.indexOf(id);i<0?sel.push(id):sel.splice(i,1);R()}
+
+/* ---------- Vues ---------- */
+const vHome=()=>`<div class="home"><div style="font-size:72px">🎯</div><h1>Darts Counter</h1>
+<button class="p" onclick="go('setup')">▶ Nouvelle partie</button><button onclick="go('players')">👥 Joueurs</button></div>`;
+const vPlayers=()=>`<header><button onclick="go('home')">‹</button><h2>Joueurs</h2><button class="p" onclick="openM()">＋ Ajouter</button></header><div class="sc">`+
+(players.length?players.map(p=>`<div class="row"><b class="av">${esc(p.n[0].toUpperCase())}</b><span class="g">${esc(p.n)}</span>`+
+(del==p.id?`<span>Supprimer ?</span><button class="p" onclick="rm('${p.id}')">Oui</button><button onclick="del=0;R()">Non</button>`
+:`<button onclick="openM('${p.id}')">✎</button><button onclick="del='${p.id}';R()">🗑</button>`)+`</div>`).join('')
+:'<p class="mut">Aucun joueur pour l’instant. Appuie sur « Ajouter » pour créer un profil.</p>')+`</div>`;
+const vSetup=()=>`<header><button onclick="go('home')">‹</button><h2>Nouvelle partie</h2><button onclick="openM()">＋ Joueur</button></header><div class="sc">
+<div class="seg">${[301,501,701].map(n=>`<button class="${cfg.start==n?'on':''}" onclick="cfg.start=${n};R()">${n}</button>`).join('')}</div>
+<label class="t"><input type="checkbox" ${cfg.dout?'checked':''} onchange="cfg.dout=this.checked"> Double out (finir sur un double)</label>
+<label class="t"><input type="checkbox" ${cfg.hints?'checked':''} onchange="cfg.hints=this.checked"> Suggestions de finish</label>
+<h3>Joueurs</h3>`+(players.length?players.map(p=>{const o=sel.indexOf(p.id);return`<div class="row" onclick="tg('${p.id}')"><b class="av">${esc(p.n[0].toUpperCase())}</b><span class="g">${esc(p.n)}</span><b>${o<0?'○':o+1}</b></div>`}).join(''):'<p class="mut">Crée un joueur pour commencer.</p>')+
+`</div><div style="padding:12px"><button class="p" style="width:100%;padding:14px" ${sel.length?'':'disabled'} onclick="startG()">${sel.length?'Lancer la partie':'Choisis au moins un joueur'}</button></div>`;
+function vGame(){const rt=cfg.hints&&!G.fin?co(G.p[G.cur].r,3-G.td.length):null;G.rt=rt;
+return`<header><button onclick="go('home')">‹</button><h2>${cfg.start}${cfg.dout?' • double out':''}</h2></header>
+<div class="ps">${G.p.map((p,i)=>`<div class="pc${i==G.cur&&!G.fin?' on':''}"><small>${esc(p.n)}</small><big>${p.r}</big></div>`).join('')}</div>
+<div class="ch">${[0,1,2].map(i=>`<span>${G.td[i]?lab(G.td[i]):'–'}</span>`).join('')}</div>
+${camHTML()}<div class="bn">${rt?'🏁 Finish : '+rt.map(lab).join(' → '):''}</div>
+${cam.on&&cam.mode!='run'?'':'<div id="bw"><canvas id="cv"></canvas></div>'}
+<div class="ac"><button onclick="und()" ${G.h.length?'':'disabled'}>↩ Annuler</button><button onclick="tr({s:0,m:1})">Raté</button><button onclick="eot()">Fin volée</button><button onclick="camT()">${cam.on?'📷✕':'📷'}</button></div><div id="toast"></div>`+
+(G.fin?`<div class="ov"><div class="md"><h3>🎯 Partie terminée</h3><p>${esc(G.p[G.win].n)} remporte la partie !</p><button onclick="und()">Annuler le dernier lancer</button><button onclick="go('home')">Quitter</button><button class="p" onclick="startG()">Rejouer</button></div></div>`:'')}
+const vModal=()=>`<div class="ov"><div class="md"><h3>${M.id?'Renommer le joueur':'Nouveau joueur'}</h3>
+<input id="ni" type="text" maxlength="20" value="${esc(M.v)}" placeholder="Prénom" autocapitalize="words" onkeydown="if(event.key=='Enter')okM()" oninput="$('#me').textContent=''">
+<div class="err" id="me"></div><button class="p" onclick="okM()">${M.id?'Enregistrer':'Ajouter'}</button><button onclick="M=null;R()">Annuler</button></div></div>`;
+
+function R(){$('#app').innerHTML=({home:vHome,players:vPlayers,setup:vSetup,game:vGame})[view]()+(M?vModal():'');if(view=='game'){requestAnimationFrame(fit);attach()}else if(cam.on)camOff()}
+
+/* ---------- Cible ---------- */
+function fit(){const w=$('#bw'),cv=$('#cv');if(!w||!cv)return;const s=Math.floor(Math.min(w.clientWidth,w.clientHeight)),d=window.devicePixelRatio||1;
+cv.style.width=cv.style.height=s+'px';cv.width=cv.height=Math.round(s*d);draw(cv);
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),S=r.width,R0=S/2*.86;mk={x:(e.clientX-r.left-S/2)/R0,y:(e.clientY-r.top-S/2)/R0};man(sc(mk.x,mk.y))}}
+function draw(cv){const S=cv.width,c=cv.getContext('2d'),cx=S/2,R0=S/2*.86,rad=a=>a*Math.PI/180;
+c.fillStyle='#1e1e1e';c.beginPath();c.arc(cx,cx,S/2,0,7);c.fill();
+const W=(k,a0,col)=>{c.beginPath();c.moveTo(cx,cx);c.arc(cx,cx,R0*k,a0,a0+rad(18));c.closePath();c.fillStyle=col;c.fill()};
+for(let i=0;i<20;i++){const a0=rad(-90+i*18-9),e=i%2==0;W(1,a0,e?'#c62828':'#2e7d32');W(162/170,a0,e?'#1e1e1e':'#f1e4c3');W(107/170,a0,e?'#c62828':'#2e7d32');W(99/170,a0,e?'#1e1e1e':'#f1e4c3');
+const a=rad(-90+i*18);c.fillStyle='#fff';c.font='bold '+S*.05+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(ORD[i],cx+Math.cos(a)*R0*1.09,cx+Math.sin(a)*R0*1.09)}
+c.strokeStyle='#888';c.lineWidth=1;[1,162/170,107/170,99/170,15.9/170].forEach(k=>{c.beginPath();c.arc(cx,cx,R0*k,0,7);c.stroke()});
+c.fillStyle='#2e7d32';c.beginPath();c.arc(cx,cx,R0*15.9/170,0,7);c.fill();c.fillStyle='#c62828';c.beginPath();c.arc(cx,cx,R0*6.35/170,0,7);c.fill();
+const h=G&&G.rt&&G.rt[0];
+if(h){c.strokeStyle='#ffc107';c.lineWidth=Math.max(3,S/110);c.lineJoin='round';
+if(h.s==25){c.beginPath();c.arc(cx,cx,R0*(h.m==2?6.35:15.9)/170,0,7);c.stroke()}
+else{const i=ORD.indexOf(h.s),a0=rad(-90+i*18-9),a1=a0+rad(18);
+const rings=h.m==2?[[162/170,1]]:h.m==3?[[99/170,107/170]]:[[15.9/170,99/170],[107/170,162/170]];
+rings.forEach(([ri,ro])=>{c.beginPath();c.arc(cx,cx,R0*ro,a0,a1);c.arc(cx,cx,R0*ri,a1,a0,true);c.closePath();c.stroke()})}}
+if(mk){const px=cx+mk.x*R0,py=cx+mk.y*R0;c.fillStyle='#ffc107';c.strokeStyle='#000';c.lineWidth=2;c.beginPath();c.arc(px,py,S/70,0,7);c.fill();c.stroke()}}
+/* ---------- Caméra : calibrage + détection (expérimental) ---------- */
+const N=200,CW=640,CAL=[['20 | 1',9],['6 | 10',99],['3 | 19',189],['11 | 14',279]],rd=Math.PI/180;
+const BP=CAL.map(c=>[Math.sin(c[1]*rd),-Math.cos(c[1]*rd)]);   // repères sur la cible (rayon 1, y vers le bas)
+const cam={on:0,s:null,mode:'tap',pts:[],H:null,F:[0,0],ref:null,prev:null,calm:0,rm:0,last:0,drag:-1,cand:null,msg:''};
+const vid=document.createElement('video'),cc=document.createElement('canvas'),cap=cc.getContext('2d'),ovc=document.createElement('canvas');
+vid.setAttribute('playsinline','');vid.setAttribute('webkit-playsinline','');vid.setAttribute('muted','');vid.muted=true;
+ovc.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
+function homog(src,dst){const A=[];for(let i=0;i<4;i++){const u=src[i][0],v=src[i][1],x=dst[i][0],y=dst[i][1];A.push([u,v,1,0,0,0,-x*u,-x*v,x],[0,0,0,u,v,1,-y*u,-y*v,y])}
+for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;const t=A[c];A[c]=A[p];A[p]=t;
+for(let r=0;r<8;r++){if(r==c)continue;const f=A[r][c]/A[c][c];for(let k=c;k<9;k++)A[r][k]-=f*A[c][k]}}
+return A.map((r,i)=>r[8]/r[i])}
+const setH=()=>{cam.H=homog(BP,cam.pts.map(p=>[p[0]*cc.width,p[1]*cc.height]))};
+const proj=(h,u,v)=>{const w=h[6]*u+h[7]*v+1;return[(h[0]*u+h[1]*v+h[2])/w,(h[3]*u+h[4]*v+h[5])/w]};
+/* Position du téléphone par rapport à la cible, déduite du calibrage (point de la cible juste « sous » la caméra).
+   Une fléchette dépasse vers la caméra : sa pointe est donc le point du paquet le plus proche de ce point F. */
+function foot(H,w,h){const cx=w/2,cy=h/2,A=[H[0]-cx*H[6],H[3]-cy*H[6],H[6]],B=[H[1]-cx*H[7],H[4]-cy*H[7],H[7]],T=[H[2]-cx,H[5]-cy,1];
+const d1=Math.abs(A[2]*B[2]),d2=Math.abs(A[2]*A[2]-B[2]*B[2]),f2=d1>=d2?-(A[0]*B[0]+A[1]*B[1])/(A[2]*B[2]):(B[0]*B[0]+B[1]*B[1]-A[0]*A[0]-A[1]*A[1])/(A[2]*A[2]-B[2]*B[2]);if(!(f2>0))return null;const f=Math.sqrt(f2);if(f<150||f>3000)return null;
+let r1=[A[0]/f,A[1]/f,A[2]],r2=[B[0]/f,B[1]/f,B[2]],t=[T[0]/f,T[1]/f,T[2]];
+const L=(Math.hypot(r1[0],r1[1],r1[2])+Math.hypot(r2[0],r2[1],r2[2]))/2,k=(t[2]<0?-1:1)/L;
+r1=r1.map(x=>x*k);r2=r2.map(x=>x*k);t=t.map(x=>x*k);
+const r3=[r1[1]*r2[2]-r1[2]*r2[1],r1[2]*r2[0]-r1[0]*r2[2],r1[0]*r2[1]-r1[1]*r2[0]],d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const C=[-d(r1,t),-d(r2,t),-d(r3,t)];
+return isFinite(C[0]+C[1]+C[2])&&Math.abs(C[2])>.3&&Math.abs(C[0])<12&&Math.abs(C[1])<12?[C[0],C[1]]:null}
+/* Grille des zones tracée sur la vidéo : anneaux (double, triple, bull), 20 secteurs et leurs numéros */
+function ovDraw(){if(!cc.width)return;ovc.width=cc.width;ovc.height=cc.height;const c=ovc.getContext('2d'),W=cc.width;
+if(cam.H&&cam.pts.length==4){c.lineWidth=Math.max(1.5,W/320);
+[[1,'#ffc107'],[162/170,'#66bb6a'],[107/170,'#ff7043'],[99/170,'#ff7043'],[15.9/170,'#66bb6a'],[6.35/170,'#66bb6a']].forEach(q=>{c.strokeStyle=q[1];c.beginPath();
+for(let i=0;i<=72;i++){const t=i/72*2*Math.PI,p=proj(cam.H,Math.sin(t)*q[0],-Math.cos(t)*q[0]);i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])}c.stroke()});
+c.strokeStyle='rgba(255,255,255,.75)';
+for(let i=0;i<20;i++){const t=(9+18*i)*rd,a=proj(cam.H,Math.sin(t)*15.9/170,-Math.cos(t)*15.9/170),b=proj(cam.H,Math.sin(t),-Math.cos(t));c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}
+c.fillStyle='#fff';c.font='bold '+W/24+'px system-ui';c.textAlign='center';c.textBaseline='middle';
+for(let i=0;i<20;i++){const t=18*i*rd,p=proj(cam.H,Math.sin(t)*.8,-Math.cos(t)*.8);c.fillText(ORD[i],p[0],p[1])}}
+if(cam.mode!='run')cam.pts.forEach((p,i)=>{c.fillStyle='#ffc107';c.strokeStyle='#000';c.lineWidth=2;c.beginPath();c.arc(p[0]*cc.width,p[1]*cc.height,W/55,0,7);c.fill();c.stroke();
+c.fillStyle='#fff';c.font='bold '+W/30+'px system-ui';c.fillText(CAL[i][0],p[0]*cc.width,p[1]*cc.height-W/32)})}
+function camHTML(){if(!cam.on)return'';
+if(cam.mode=='run')return`<div id="vw" class="sm"></div><div class="cmsg">${cam.rm?'🖐 Retire tes fléchettes (la caméra attend)':(cam.msg||'📷 Caméra active')} · <a href="#" onclick="camRe();return false">Recalibrer</a></div>`;
+if(cam.mode=='adj')return`<div class="cmsg">${cam.auto?'✅ <b>Cible détectée</b> : vérifie que la grille colle aux fils et aux numéros (20 en haut). Ajuste si besoin en faisant glisser les points jaunes, puis valide.':'<b>Ajuste</b> : fais glisser les points jaunes pour que la grille colle aux fils et aux numéros de ta cible, puis valide.'}</div><div id="vw"></div><div class="cmsg"><button class="p" onclick="camOK()">Valider</button> <button onclick="camRe()">Refaire</button></div>`;
+return`<div class="cmsg">${cam.pts.length?'<b>Calibrage '+(cam.pts.length+1)+'/4</b> : touche':'🔍 <b>Recherche automatique de la cible…</b> Cadre toute la cible bien éclairée. Sinon, touche'} sur la vidéo le fil entre <b>${CAL[cam.pts.length][0]}</b> (bord extérieur du double)</div><div id="vw"></div>`}
+function attach(){const w=$('#vw');if(!w||!cam.on){if(!cam.on)vid.style.display='none';return}
+w.appendChild(vid);vid.style.display='block';w.appendChild(ovc);ovDraw();const pl=vid.play();if(pl&&pl.catch)pl.catch(()=>{})}
+function camOff(){if(cam.s){cam.s.getTracks().forEach(t=>t.stop());cam.s=null}cam.on=0;cam.mode='tap';cam.pts=[];cam.H=null;vid.srcObject=null}
+function camRe(){cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.auto=0;R()}
+function camOK(){cam.F=foot(cam.H,cc.width,cc.height)||[0,0];cam.mode='run';cam.ref=null;cam.prev=null;cam.rm=0;cam.cand=null;cam.msg='';R()}
+async function camT(){if(cam.on){camOff();R();return}
+try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nosupport');
+cam.s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}},audio:false});
+vid.srcObject=cam.s;cam.on=1;cam.auto=0;cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.rm=0;cam.msg='';R();
+if(!vid.videoWidth)await new Promise(r=>{vid.onloadedmetadata=r});
+cc.width=CW;cc.height=Math.round(CW*vid.videoHeight/vid.videoWidth);ovDraw()}
+catch(e){camOff();R();toast('Caméra indisponible : ouvre le lien dans Safari et autorise la caméra',1)}}
+/* Saisie des repères (toucher) puis ajustement (glisser) sur la vidéo */
+function vpos(e){const t=(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e,r=vid.getBoundingClientRect();return[(t.clientX-r.left)/r.width,(t.clientY-r.top)/r.height]}
+function vdn(e){if(!cam.on||cam.mode=='run'||!cc.width)return;const p=vpos(e);
+if(cam.mode=='tap'){cam.pts.push(p);if(cam.pts.length==4){cam.mode='adj';setH()}e.preventDefault();R();return}
+let b=-1,bd=.01;cam.pts.forEach((q,i)=>{const d=(q[0]-p[0])*(q[0]-p[0])+(q[1]-p[1])*(q[1]-p[1]);if(d<bd){bd=d;b=i}});
+cam.drag=b;if(b>=0)e.preventDefault()}
+function vmv(e){if(cam.drag<0)return;e.preventDefault();cam.pts[cam.drag]=vpos(e);setH();ovDraw()}
+function vup(){cam.drag=-1}
+vid.addEventListener('touchstart',vdn,{passive:false});vid.addEventListener('touchmove',vmv,{passive:false});vid.addEventListener('touchend',vup);
+vid.addEventListener('mousedown',vdn);window.addEventListener('mousemove',vmv);window.addEventListener('mouseup',vup);
+/* Correction : un tap sur la cible juste après une détection REMPLACE la détection (sinon, il ajoute une fléchette) */
+function man(d){if(cam.on&&cam.last&&Date.now()-cam.last<6000&&G.h.length){cam.last=0;cam.rm=0;und()}tr(d)}
+/* Cherche la fléchette : plus gros paquet de pixels changés ; pointe = moyenne des pixels les plus proches de F */
+function find(cur,ref,min){const L=N*N;let o=0;for(let k=0;k<L;k++)o+=cur[k]-ref[k];o/=L;const m=new Uint8Array(L);
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=(i+.5)/N*2.2-1.1,v=(j+.5)/N*2.2-1.1,k=j*N+i;if(u*u+v*v<=1.3&&Math.abs(cur[k]-ref[k]-o)>30)m[k]=1}
+const m0=new Uint8Array(m);for(let k=0;k<L;k++)if(m0[k]){const i=k%N;if(i>0)m[k-1]=1;if(i<N-1)m[k+1]=1;if(k>=N)m[k-N]=1;if(k+N<L)m[k+N]=1}
+let best=null;
+for(let s=0;s<L;s++){if(m[s]!=1)continue;const st=[s],bl=[];m[s]=2;
+while(st.length){const k=st.pop();bl.push(k);const i=k%N;[i>0?k-1:-1,i<N-1?k+1:-1,k-N,k+N].forEach(q=>{if(q>=0&&q<L&&m[q]==1){m[q]=2;st.push(q)}})}
+if(!best||bl.length>best.length)best=bl}
+if(!best||best.length<min||best.length>3000)return null;
+const F=cam.F,ds=best.map(k=>{const u=(k%N+.5)/N*2.2-1.1,v=(Math.floor(k/N)+.5)/N*2.2-1.1;return[(u-F[0])*(u-F[0])+(v-F[1])*(v-F[1]),u,v]}).sort((a,b)=>a[0]-b[0]);
+const n=Math.max(3,Math.round(ds.length*.04));let x=0,y=0;for(let i=0;i<n;i++){x+=ds[i][1];y+=ds[i][2]}return{x:x/n,y:y/n}}
+function tick(){autoStep();if(!cam.on||cam.mode!='run'||view!='game'||!G||G.fin||vid.readyState<2||!cc.width)return;
+cap.drawImage(vid,0,0,cc.width,cc.height);const d=cap.getImageData(0,0,cc.width,cc.height).data,h=cam.H,cur=new Uint8Array(N*N);
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=(i+.5)/N*2.2-1.1,v=(j+.5)/N*2.2-1.1,w=h[6]*u+h[7]*v+1,x=((h[0]*u+h[1]*v+h[2])/w)|0,y=((h[3]*u+h[4]*v+h[5])/w)|0;
+if(x>=0&&y>=0&&x<cc.width&&y<cc.height){const k=(y*cc.width+x)*4;cur[j*N+i]=(d[k]+d[k+1]+d[k+2])/3}}
+if(!cam.ref){cam.ref=cam.prev=cur;return}
+let s=0;for(let k=0;k<cur.length;k++)s+=Math.abs(cur[k]-cam.prev[k]);cam.prev=cur;
+if(s/cur.length>4){cam.calm=0;cam.cand=null;return}
+if(++cam.calm<3)return;
+const p=find(cur,cam.ref,cam.rm?8:28);if(!p){cam.cand=null;return}
+const c=cam.cand;if(c&&Math.abs(c.x-p.x)<.06&&Math.abs(c.y-p.y)<.06)c.n++;else cam.cand={x:p.x,y:p.y,n:1};
+if(cam.cand.n<2)return;                       /* même position sur 2 analyses de suite */
+cam.cand=null;cam.ref=cur;
+if(cam.rm){cam.rm=0;R();return}
+mk=p;const dd=sc(p.x,p.y);cam.last=Date.now();cam.msg='Détecté : '+lab(dd)+' · touche la cible dans les 6 s pour corriger';tr(dd)}
+/* ---------- Calibrage automatique : on retrouve les anneaux rouge/vert (doubles, triples) dans l’image ---------- */
+function blur(a,W,H,r){const t=new Float32Array(W*H),o=new Float32Array(W*H),n=2*r+1;
+for(let y=0;y<H;y++){const b=y*W;let s=0;for(let x=0;x<=r&&x<W;x++)s+=a[b+x];
+for(let x=0;x<W;x++){t[b+x]=s/n;const ad=x+r+1,sb=x-r;if(ad<W)s+=a[b+ad];if(sb>=0)s-=a[b+sb]}}
+for(let x=0;x<W;x++){let s=0;for(let y=0;y<=r&&y<H;y++)s+=t[y*W+x];
+for(let y=0;y<H;y++){o[y*W+x]=s/n;const ad=y+r+1,sb=y-r;if(ad<H)s+=t[ad*W+x];if(sb>=0)s-=t[sb*W+x]}}
+return o}
+/* points d’échantillonnage du modèle de cible : [u,v,type] ; 0=ni rouge ni vert, 1=rouge, 2=vert, 3=case sombre, 4=case claire */
+const SA=(()=>{const A=[];
+for(let i=0;i<20;i++)for(const o of[-5,0,5]){const f=(18*i+o)*rd,sn=Math.sin(f),cs=-Math.cos(f),ev=i%2==0;
+[[1.035,0],[.976,ev?1:2],[.93,0],[.65,0],[.606,ev?1:2],[.56,0],[.79,ev?3:4],[.36,ev?3:4]].forEach(q=>A.push([sn*q[0],cs*q[0],q[1]]))}
+for(let i=0;i<8;i++){const f=i*Math.PI/4;[[.03,1],[.07,2]].forEach(q=>A.push([Math.sin(f)*q[0],-Math.cos(f)*q[0],q[1]]))}
+return A})();
+const SC=SA.filter(q=>q[2]==1||q[2]==2);
+const SCc=(()=>{const A=[];for(let i=0;i<20;i++){const f=18*i*rd,ev=i%2==0;[.976,.606].forEach(r=>A.push([Math.sin(f)*r,-Math.cos(f)*r,ev?1:2]))}
+SC.forEach(q=>{if(Math.hypot(q[0],q[1])<.1)A.push(q)});return A})();
+/* d = pixels RGBA (w x h). Retourne {pts:[4 repères en fractions de l’image], q:qualité 0..1} ou null */
+function autoCal(d,w,h){
+const W=w>>1,H=h>>1,L=W*H,gr=new Float32Array(L),R=new Float32Array(L),G=new Float32Array(L),RG=new Float32Array(L);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=(y*2*w+x*2)*4,r=d[k],g=d[k+1],b=d[k+2],i=y*W+x;gr[i]=(r+g+b)/3;
+if(r>90&&r>1.7*g&&r>1.5*b)R[i]=1;else if(g>70&&g>1.25*r&&g>1.1*b)G[i]=1;RG[i]=R[i]+G[i]}
+/* 1. les 3 plus gros ensembles de pixels colorés : l’un d’eux est l’anneau des doubles (les autres : objets rouges/verts parasites) */
+const dl=blur(RG,W,H,2),seen=new Uint8Array(L),st=new Int32Array(L),comps=[];
+for(let s0=0;s0<L;s0++){if(dl[s0]<.04||seen[s0])continue;let sp=0;const px=[];st[sp++]=s0;seen[s0]=1;
+while(sp){const k=st[--sp];if(RG[k])px.push(k);const x=k%W;[x>0?k-1:-1,x<W-1?k+1:-1,k-W,k+W].forEach(q=>{if(q>=0&&q<L&&!seen[q]&&dl[q]>=.04){seen[q]=1;st[sp++]=q}})}
+if(px.length>=150)comps.push(px)}
+if(!comps.length)return null;
+comps.sort((p,q)=>q.length-p.length);comps.length=Math.min(comps.length,3);
+const Rw=blur(R,W,H,6),Gw=blur(G,W,H,6),Rc=blur(R,W,H,2),Gc=blur(G,W,H,2),Rb=blur(R,W,H,1),Gb=blur(G,W,H,1);
+const at=(x,y)=>{const xi=Math.round(x),yi=Math.round(y);return xi>=0&&yi>=0&&xi<W&&yi<H?yi*W+xi:-1};
+const fit=best=>{
+/* 2. moments de l’anneau : centre, axes et inclinaison de l’ellipse */
+const n=best.length;let cx=0,cy=0;best.forEach(k=>{cx+=k%W;cy+=(k/W)|0});cx/=n;cy/=n;
+let a=0,b=0,c2=0;best.forEach(k=>{const x=k%W-cx,y=((k/W)|0)-cy;a+=x*x;b+=x*y;c2+=y*y});a/=n;b/=n;c2/=n;
+const tr=a+c2,ds=Math.sqrt(Math.max(0,tr*tr/4-(a*c2-b*b))),l1=tr/2+ds,l2=Math.max(tr/2-ds,1e-6);
+let e=Math.abs(b)>1e-9?[l1-c2,b]:(a>=c2?[1,0]:[0,1]);const en=Math.hypot(e[0],e[1]);e=[e[0]/en,e[1]/en];
+const s1=Math.sqrt(l1)/.69,s2=Math.sqrt(l2)/.69;            /* .69 = écart-type d’un anneau de rayons 0,953 à 1 */
+const Mt=t=>{const co=Math.cos(t),si=Math.sin(t),m=[[e[0]*s1,-e[1]*s2],[e[1]*s1,e[0]*s2]];
+return[[m[0][0]*co+m[0][1]*si,-m[0][0]*si+m[0][1]*co],[m[1][0]*co+m[1][1]*si,-m[1][0]*si+m[1][1]*co]]};
+/* 3. recherche grossière (modèle affine, image très floue) : rotation modulo 36° (alternance rouge/vert), décalage, échelle */
+let bj0=-1e9,bt=0,bdx=0,bdy=0,bk=1;const ns=SCc.length,xs=new Float32Array(ns),ys=new Float32Array(ns);
+const ev=(dx,dy)=>{let s=0;for(let j=0;j<ns;j++){const i=at(xs[j]+dx,ys[j]+dy);if(i<0){s-=1;continue}s+=SCc[j][2]==1?Rw[i]-.5*Gw[i]:Gw[i]-.5*Rw[i]}return s};
+for(let t=0;t<36;t+=6){const M=Mt(t*rd);
+for(const k of[.92,1,1.08]){for(let j=0;j<ns;j++){const q=SCc[j];xs[j]=cx+k*(M[0][0]*q[0]+M[0][1]*q[1]);ys[j]=cy+k*(M[1][0]*q[0]+M[1][1]*q[1])}
+let lb=-1e9,lx=0,ly=0;                                   /* passe large (pas 12) puis fine (pas 4) */
+for(let dy=-48;dy<=48;dy+=12)for(let dx=-48;dx<=48;dx+=12){const v=ev(dx,dy);if(v>lb){lb=v;lx=dx;ly=dy}}
+for(let dy=ly-8;dy<=ly+8;dy+=4)for(let dx=lx-8;dx<=lx+8;dx+=4){const v=ev(dx,dy);if(v>bj0){bj0=v;bt=t;bdx=dx;bdy=dy;bk=k}}}}
+/* « 20 en haut » à ±18° près : parmi les 10 rotations équivalentes, on garde la plus droite */
+let bu=0,be=9;for(let k=0;k<10;k++){const M=Mt((bt+36*k)*rd),er=Math.abs(Math.atan2(-M[0][1],M[1][1]));if(er<be){be=er;bu=bt+36*k}}
+const M0=Mt(bu*rd);let pts=BP.map(p=>[cx+bdx+bk*(M0[0][0]*p[0]+M0[0][1]*p[1]),cy+bdy+bk*(M0[1][0]*p[0]+M0[1][1]*p[1])]);
+/* 4. affinage projectif : on déplace les 4 repères pour que les anneaux du modèle tombent sur les pixels rouges/verts */
+let gm=0,gn=0;const Hi=homog(BP,pts);
+SA.forEach(q=>{if(q[2]>2){const p=proj(Hi,q[0],q[1]),i=at(p[0],p[1]);if(i>=0){gm+=gr[i];gn++}}});gm/=Math.max(1,gn);
+const J=(pp,Rm,Gm,fl)=>{const Hh=homog(BP,pp);let s=0;
+for(const q of SA){const t=q[2];if(!fl&&(t==0||t>2))continue;const p=proj(Hh,q[0],q[1]),i=at(p[0],p[1]);if(i<0){s-=1;continue}
+const rr=Rm[i],gg=Gm[i];
+if(t==0)s-=rr+gg;else if(t==1)s+=rr-.5*gg;else if(t==2)s+=gg-.5*rr;
+else{const v=Math.max(-1,Math.min(1,(gr[i]-gm)/60));s+=(t==4?v:-v)*.5-(rr+gg)}}
+return s};
+for(const lv of[[10,Rw,Gw,0],[5,Rw,Gw,0],[3,Rc,Gc,1],[2,Rb,Gb,1],[1,Rb,Gb,1],[.5,Rb,Gb,1]]){const stp=lv[0],Rm=lv[1],Gm=lv[2],fl=lv[3];let bj=J(pts,Rm,Gm,fl),imp=1,it=0;
+while(imp&&it++<12){imp=0;
+const tryP=q=>{const v=J(q,Rm,Gm,fl);if(v>bj+1e-9){bj=v;pts=q;imp=1}};
+for(let j=0;j<4;j++)for(let c=0;c<2;c++)for(const sg of[-1,1]){const q=pts.map(p=>p.slice());q[j][c]+=sg*stp;tryP(q)}
+[[stp,0],[-stp,0],[0,stp],[0,-stp]].forEach(dd=>tryP(pts.map(p=>[p[0]+dd[0],p[1]+dd[1]])))}}
+const Hf=homog(BP,pts);let ok=0,tot=0;
+SA.forEach(q=>{if(q[2]==1||q[2]==2){const p=proj(Hf,q[0],q[1]),i=at(p[0],p[1]);tot++;if(i>=0&&(q[2]==1?R[i]:G[i]))ok++}});
+return{pts:pts.map(p=>[p[0]/W,p[1]/H]),q:ok/tot}};
+let res=null;for(const c of comps){const r=fit(c);if(!res||r.q>res.q)res=r;if(res.q>=.8)break}
+return res}
+let aN=0;
+function autoStep(){if(!cam.on||cam.mode!='tap'||cam.pts.length||!cc.width||vid.readyState<2||view!='game'||(++aN%6))return;
+cap.drawImage(vid,0,0,cc.width,cc.height);const r=autoCal(cap.getImageData(0,0,cc.width,cc.height).data,cc.width,cc.height);
+if(r&&r.q>=.6){cam.pts=r.pts;setH();cam.mode='adj';cam.auto=1;R()}}
+setInterval(tick,200);
+window.addEventListener('resize',()=>{if(view=='game')fit()});
+R();
+</script>
+</body>
+</html>
