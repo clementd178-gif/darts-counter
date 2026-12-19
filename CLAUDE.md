@@ -1,0 +1,32 @@
+# Darts Counter — contexte pour Claude Code
+
+Appli web mobile (iPhone + Android) qui compte les points de fléchettes, avec détection automatique par caméra (expérimentale). Un seul fichier : `index.html` (HTML + CSS + JS, aucune dépendance, aucun build).
+
+## Lancer / tester
+- Ouvrir `index.html` dans un navigateur, ou `python3 -m http.server 8000` puis http://localhost:8000
+- La caméra exige **https** ou **localhost**.
+- Tests de la logique : `node test/logic.test.js` (extrait le `<script>` de `index.html`, aucun framework).
+
+## Architecture de `index.html` (sections repérées par des commentaires `/* ---------- ... ---------- */`)
+1. Scores sur la cible : `sc(x,y)` — coordonnées normalisées (bull = 0,0 ; bord extérieur du double = 1 ; y vers le bas) -> `{s:secteur, m:multiplicateur}`. `s=25` = bull (m=2 -> 50, m=1 -> 25), `s=0` = raté.
+2. Suggestions de finish : `co(restant, fléchettesRestantes)` — minimise le nombre de fléchettes, puis la difficulté (coûts `c` intermédiaire / `f` finale dans `SH`).
+3. Moteur X01 : `newG`, `thr` (bust, double out), `und` (annuler via snapshots JSON), `nxt`, `tr` (lancer + message), `eot`.
+4. Profils : stockés dans `localStorage` (clé `dc_players`).
+5. Vues : `vHome`, `vPlayers`, `vSetup`, `vGame`, `vModal`, rendues par `R()` (réécrit tout `#app`).
+6. Cible : `fit()` + `draw()` (canvas). Un tap = un lancer. `mk` = dernier impact, `G.rt` = route de finish surlignée.
+7. Caméra : calibrage par 4 points (`homog` -> homographie cible -> image), `tick()` toutes les 200 ms : image redressée 160x160, comparaison avec l’image de référence, `find()` = plus gros paquet de pixels changés, pointe = point le plus proche de `cam.F` (position du téléphone). `cam.rm=1` après chaque volée : on attend le retrait des fléchettes.
+
+## Règles à respecter
+- **Compatibilité iOS 12+** : pas de `?.`, `??`, `flex gap` sans repli (voir le bloc `@supports not (inset:0)`), pas de `inset`, pas d’événements pointer (utiliser `onclick`), pas de `dvh`.
+- Pas de `alert/confirm/prompt` (confirmations dans la page).
+- Échapper tout texte utilisateur avec `esc()` avant `innerHTML`.
+- Texte de l’interface en français, apostrophes typographiques (’) et guillemets « ».
+- Tout changement de logique -> ajouter/mettre à jour un test dans `test/logic.test.js`.
+
+## Pistes d’amélioration (par priorité)
+1. **Fiabiliser la caméra** (non testée en conditions réelles) : seuils (`>30` de différence, `s/len>4` de calme, blob mini 20 px), détection du retrait des fléchettes, correction « confirmer / corriger » après détection, mode debug affichant l’image redressée.
+2. Mode **PWA** hors-ligne : `manifest.json`, service worker, icône.
+3. Autres jeux : Cricket, Around the Clock, 301/501 par équipes.
+4. Statistiques par joueur (moyenne par volée, meilleur finish, 180) enregistrées dans `localStorage`.
+5. Réglage « double préféré » pour les suggestions de finish.
+6. Hébergement gratuit en https : GitHub Pages, Netlify ou Cloudflare Pages.
