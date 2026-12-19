@@ -14,7 +14,7 @@ Appli web mobile (iPhone + Android) qui compte les points de fléchettes, avec d
 4. Profils : stockés dans `localStorage` (clé `dc_players`).
 5. Vues : `vHome`, `vPlayers`, `vSetup`, `vGame`, `vModal`, rendues par `R()` (réécrit tout `#app`).
 6. Cible : `fit()` + `draw()` (canvas). Un tap = un lancer. `mk` = dernier impact, `G.rt` = route de finish surlignée.
-7. Caméra : calibrage par 4 points (`homog` -> homographie cible -> image), `tick()` toutes les 200 ms : image redressée 160x160, comparaison avec l’image de référence, `find()` = plus gros paquet de pixels changés, pointe = point le plus proche de `cam.F` (position du téléphone). `cam.rm=1` après chaque volée : on attend le retrait des fléchettes.
+7. Caméra : calibrage en 2 temps (4 repères touchés, puis ajustement en glissant, avec la grille des zones tracée sur la vidéo : `ovDraw`). `foot()` estime la position du téléphone à partir de l’homographie (`cam.F`). `tick()` toutes les 200 ms : image redressée 200x200, comparaison avec la référence, `find()` = plus gros paquet de pixels changés, pointe = pixels les plus proches de `cam.F`, validée sur 2 analyses consécutives. `cam.rm=1` après chaque volée (attente du retrait). `man()` : un tap sur la cible dans les 6 s suivant une détection la remplace.
 
 ## Règles à respecter
 - **Compatibilité iOS 12+** : pas de `?.`, `??`, `flex gap` sans repli (voir le bloc `@supports not (inset:0)`), pas de `inset`, pas d’événements pointer (utiliser `onclick`), pas de `dvh`.
