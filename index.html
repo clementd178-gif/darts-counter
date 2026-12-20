@@ -46,7 +46,7 @@ label.t input{width:22px;height:22px}
 .md input[type=text]{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--mut);background:var(--card);color:var(--fg)}
 .err{color:#e53935;min-height:1.2em;font-size:14px}
 #vw{position:relative;margin:0 12px;border-radius:12px;overflow:hidden;background:#000}
-#vw video{display:block;width:100%;height:100%}
+#vw video{display:block;width:100%;height:100%;object-fit:fill}
 #vw{flex:none}
 #app.cal .ps,#app.cal .ch,#app.cal .bn{display:none}
 .dt{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ffc107;border:2px solid #000}
@@ -111,7 +111,7 @@ function tg(id){const i=sel.indexOf(id);i<0?sel.push(id):sel.splice(i,1);R()}
 
 /* ---------- Vues ---------- */
 const vHome=()=>`<div class="home"><div style="font-size:72px">🎯</div><h1>Darts Counter</h1>
-<button class="p" onclick="go('setup')">▶ Nouvelle partie</button><button onclick="go('players')">👥 Joueurs</button><small class="mut">version 5 · calibrage corrigé</small></div>`;
+<button class="p" onclick="go('setup')">▶ Nouvelle partie</button><button onclick="go('players')">👥 Joueurs</button><small class="mut">version 6 · points non écrasés</small></div>`;
 const vPlayers=()=>`<header><button onclick="go('home')">‹</button><h2>Joueurs</h2><button class="p" onclick="openM()">＋ Ajouter</button></header><div class="sc">`+
 (players.length?players.map(p=>`<div class="row"><b class="av">${esc(p.n[0].toUpperCase())}</b><span class="g">${esc(p.n)}</span>`+
 (del==p.id?`<span>Supprimer ?</span><button class="p" onclick="rm('${p.id}')">Oui</button><button onclick="del=0;R()">Non</button>`
@@ -158,7 +158,7 @@ if(mk){const px=cx+mk.x*R0,py=cx+mk.y*R0;c.fillStyle='#ffc107';c.strokeStyle='#0
 /* ---------- Caméra : calibrage + détection (expérimental) ---------- */
 const N=200,CW=720,CAL=[['20 | 1',9],['6 | 10',99],['3 | 19',189],['11 | 14',279]],rd=Math.PI/180;
 const BP=CAL.map(c=>[Math.sin(c[1]*rd),-Math.cos(c[1]*rd)]);   // repères sur la cible (rayon 1, y vers le bas)
-const cam={on:0,s:null,mode:'tap',pts:[],H:null,F:[0,0],ref:null,prev:null,calm:0,rm:0,last:0,drag:-1,cand:null,msg:'',idle:0,n:0,st:''};
+const cam={on:0,s:null,mode:'tap',pts:[],H:null,F:[0,0],ref:null,prev:null,calm:0,rm:0,last:0,drag:-1,cand:null,msg:'',idle:0,n:0,st:'',noAuto:0};
 const vid=document.createElement('video'),cc=document.createElement('canvas'),cap=cc.getContext('2d'),ovc=document.createElement('canvas');
 vid.setAttribute('playsinline','');vid.setAttribute('webkit-playsinline','');vid.setAttribute('muted','');vid.muted=true;
 ovc.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
@@ -190,32 +190,32 @@ for(let i=0;i<20;i++){const t=18*i*rd,p=proj(cam.H,Math.sin(t)*.8,-Math.cos(t)*.
 if(cam.mode!='run')cam.pts.forEach((p,i)=>{c.fillStyle='#ffc107';c.strokeStyle='#000';c.lineWidth=2;c.beginPath();c.arc(p[0]*cc.width,p[1]*cc.height,W/55,0,7);c.fill();c.stroke();
 c.fillStyle='#fff';c.font='bold '+W/30+'px system-ui';c.fillText(CAL[i][0],p[0]*cc.width,p[1]*cc.height-W/32)})}
 function camHTML(){if(!cam.on)return'';
-if(cam.mode=='run')return`<div id="vw" class="sm"></div><div class="cmsg">${cam.rm?'🖐 Retire tes fléchettes (la caméra attend)':(cam.msg||'📷 Caméra active')} · <a href="#" onclick="camRe();return false">Recalibrer</a></div><div class="cmsg" id="cst">${cam.st||''}</div>`;
+if(cam.mode=='run')return`<div id="vw" class="sm"></div><div class="cmsg">${cam.rm?'🖐 Retire tes fléchettes (la caméra attend)':(cam.msg||'📷 Caméra active')} · <a href="#" onclick="camRe(1);return false">Recalibrer</a></div><div class="cmsg" id="cst">${cam.st||''}</div>`;
 if(cam.mode=='adj')return`<div class="cmsg">${cam.auto?'✅ <b>Cible détectée</b> : vérifie que la grille colle aux fils et aux numéros (20 en haut). Ajuste si besoin en faisant glisser les points jaunes, puis valide.':'<b>Ajuste</b> : fais glisser les points jaunes pour que la grille colle aux fils et aux numéros de ta cible, puis valide.'}</div><div id="vw"></div><div class="cmsg"><button class="p" onclick="camOK()">Valider</button> <button onclick="camRe()">Refaire</button></div>`;
-return`<div class="cmsg">${cam.pts.length?'<b>Calibrage '+(cam.pts.length+1)+'/4</b> : touche':'🔍 <b>Recherche automatique de la cible…</b> Cadre toute la cible, bien éclairée : rien à toucher. Si rien ne se passe, touche'} sur la vidéo le fil entre <b>${CAL[cam.pts.length][0]}</b> (bord extérieur du double)</div><div id="vw"></div><div class="cmsg" id="cdbg">${cam.dbg||''}</div>`}
+return`<div class="cmsg">${cam.noAuto?'<b>Calibrage à la main '+(cam.pts.length+1)+'/4</b> : touche':'🔍 <b>Recherche automatique de la cible…</b> Cadre toute la cible, bien éclairée. Ou touche'} sur la vidéo le fil entre <b>${CAL[cam.pts.length][0]}</b> (bord extérieur du double)</div><div id="vw"></div><div class="cmsg" id="cdbg">${cam.dbg||''}</div><div class="cmsg">${cam.noAuto?'<button onclick="camRe(1)">🔍 Détection automatique</button>':'<button onclick="cam.noAuto=1;R()">✋ Calibrer à la main</button>'}</div>`}
 function syncCC(){const vw=vid.videoWidth,vh=vid.videoHeight;if(!vw)return;const k=CW/Math.max(vw,vh),ww=Math.round(vw*k),hh=Math.round(vh*k);
 if(cc.width!=ww||cc.height!=hh){cc.width=ww;cc.height=hh;cam.ref=null}}
 /* le conteneur a EXACTEMENT la proportion de la vidéo : la grille et les points se superposent sans décalage */
 function sizeVw(){const w=$('#vw');if(!w||!vid.videoWidth)return;const ar=vid.videoWidth/vid.videoHeight,av=Math.max(120,w.parentNode.clientWidth-24),
-mh=Math.floor(window.innerHeight*(cam.mode=='run'?.2:.55)),wd=Math.min(av,mh*ar);
+mh=Math.floor(window.innerHeight*(cam.mode=='run'?.26:.55)),wd=Math.min(av,mh*ar);
 w.style.width=Math.round(wd)+'px';w.style.height=Math.round(wd/ar)+'px';w.style.margin='0 auto'}
 function attach(){const w=$('#vw');if(!w||!cam.on){if(!cam.on)vid.style.display='none';return}
 syncCC();w.appendChild(vid);vid.style.display='block';w.appendChild(ovc);sizeVw();ovDraw();const pl=vid.play();if(pl&&pl.catch)pl.catch(()=>{})}
 function camOff(){if(cam.s){cam.s.getTracks().forEach(t=>t.stop());cam.s=null}cam.on=0;cam.mode='tap';cam.pts=[];cam.H=null;vid.srcObject=null}
-function camRe(){cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.auto=0;R()}
+function camRe(auto){cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.auto=0;cam.dbg='';cam.noAuto=auto?0:1;R()}   /* « Refaire » = à la main ; « Recalibrer » = détection auto d’abord */
 function camOK(){cam.F=foot(cam.H,cc.width,cc.height)||[0,0];cam.mode='run';cam.ref=null;cam.prev=null;cam.rm=0;cam.cand=null;cam.msg='';R()}
 const vres=()=>{syncCC();sizeVw();ovDraw()};vid.addEventListener('loadedmetadata',vres);vid.addEventListener('resize',vres);
 async function camT(){if(cam.on){camOff();R();return}
 try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nosupport');
 cam.s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}},audio:false});
-vid.srcObject=cam.s;cam.on=1;cam.auto=0;cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.rm=0;cam.msg='';cam.dbg='';R();
+vid.srcObject=cam.s;cam.on=1;cam.auto=0;cam.noAuto=0;cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.rm=0;cam.msg='';cam.dbg='';R();
 if(!vid.videoWidth)await new Promise(r=>{vid.onloadedmetadata=r});
 vres()}
 catch(e){camOff();R();toast('Caméra indisponible : ouvre le lien dans Safari et autorise la caméra',1)}}
 /* Saisie des repères (toucher) puis ajustement (glisser) sur la vidéo */
 function vpos(e){const t=(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e,r=vid.getBoundingClientRect();return[(t.clientX-r.left)/r.width,(t.clientY-r.top)/r.height]}
 function vdn(e){if(!cam.on||cam.mode=='run'||!cc.width)return;const p=vpos(e);
-if(cam.mode=='tap'){cam.pts.push(p);if(cam.pts.length==4){cam.mode='adj';setH()}e.preventDefault();R();return}
+if(cam.mode=='tap'){cam.noAuto=1;cam.pts.push(p);if(cam.pts.length==4){cam.mode='adj';setH()}e.preventDefault();R();return}
 let b=-1,bd=.01;cam.pts.forEach((q,i)=>{const d=(q[0]-p[0])*(q[0]-p[0])+(q[1]-p[1])*(q[1]-p[1]);if(d<bd){bd=d;b=i}});
 cam.drag=b;if(b>=0)e.preventDefault()}
 function vmv(e){if(cam.drag<0)return;e.preventDefault();cam.pts[cam.drag]=vpos(e);setH();ovDraw()}
@@ -257,7 +257,7 @@ const c=cam.cand;if(c&&Math.abs(c.x-p.x)<.06&&Math.abs(c.y-p.y)<.06)c.n++;else c
 if(cam.cand.n<2){S('Fléchette en cours de détection…');return}      /* même position sur 2 analyses de suite */
 cam.cand=null;cam.ref=cur;
 if(cam.rm){cam.rm=0;R();return}
-mk=p;const dd=sc(p.x,p.y);cam.last=Date.now();cam.msg='Détecté : '+lab(dd)+' · touche la cible dans les 6 s pour corriger';tr(dd)}
+mk=p;const dd=sc(p.x,p.y);cam.last=Date.now();cam.st='En attente de la fléchette suivante';cam.msg='Détecté : '+lab(dd)+' · touche la cible dans les 6 s pour corriger';tr(dd)}
 /* ---------- Calibrage automatique : on retrouve les anneaux rouge/vert (doubles, triples) dans l’image ---------- */
 function blur(a,W,H,r){const t=new Float32Array(W*H),o=new Float32Array(W*H),n=2*r+1;
 for(let y=0;y<H;y++){const b=y*W;let s=0;for(let x=0;x<=r&&x<W;x++)s+=a[b+x];
@@ -329,8 +329,9 @@ return{pts:pts.map(p=>[p[0]/W,p[1]/H]),q:ok/tot}};
 let res=null;for(const c of comps){const r=fit(c);if(!res||r.q>res.q)res=r;if(res.q>=.8)break}
 res.info='Qualité '+Math.round(res.q*100)+' % (minimum 60 %) · '+comps.length+' zone(s) colorée(s) · '+nR+' px rouges, '+nG+' px verts';res.mask=mask;return res}
 let aN=0;
-function autoStep(){if(!cam.on||cam.mode!='tap'||cam.pts.length||!cc.width||vid.readyState<2||view!='game'||(++aN%6))return;
+function autoStep(){if(!cam.on||cam.mode!='tap'||cam.noAuto||cam.pts.length||!cc.width||vid.readyState<2||view!='game'||(++aN%6))return;
 cap.drawImage(vid,0,0,cc.width,cc.height);const r=autoCal(cap.getImageData(0,0,cc.width,cc.height).data,cc.width,cc.height);
+if(cam.noAuto||cam.pts.length)return;
 if(r&&r.pts&&r.q>=.6){cam.pts=r.pts;setH();cam.mode='adj';cam.auto=1;R();return}
 cam.dbg=r?r.info:'';const e=$('#cdbg');if(e)e.textContent=cam.dbg;
 if(r&&r.mask&&ovc.width){const m=r.mask,c=ovc.getContext('2d'),t=document.createElement('canvas');t.width=m.W;t.height=m.H;
