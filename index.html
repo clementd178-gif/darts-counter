@@ -46,8 +46,9 @@ label.t input{width:22px;height:22px}
 .md input[type=text]{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--mut);background:var(--card);color:var(--fg)}
 .err{color:#e53935;min-height:1.2em;font-size:14px}
 #vw{position:relative;margin:0 12px;border-radius:12px;overflow:hidden;background:#000}
-#vw video{display:block;width:100%}
-#vw.sm{width:46%;margin:0 auto}
+#vw video{display:block;width:100%;height:100%}
+#vw{flex:none}
+#app.cal .ps,#app.cal .ch,#app.cal .bn{display:none}
 .dt{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ffc107;border:2px solid #000}
 .cmsg{padding:4px 12px;font-size:14px;color:var(--mut)}
 @supports not (inset:0){.row>*+*,header>*+*,.ps>*+*,.ch>*+*,.ac>*+*,.seg>*+*,label.t>*+*{margin-left:8px}.home>*+*{margin-top:12px}.md>*+*{margin-top:10px}}
@@ -110,7 +111,7 @@ function tg(id){const i=sel.indexOf(id);i<0?sel.push(id):sel.splice(i,1);R()}
 
 /* ---------- Vues ---------- */
 const vHome=()=>`<div class="home"><div style="font-size:72px">🎯</div><h1>Darts Counter</h1>
-<button class="p" onclick="go('setup')">▶ Nouvelle partie</button><button onclick="go('players')">👥 Joueurs</button><small class="mut">version 4 · calibrage automatique</small></div>`;
+<button class="p" onclick="go('setup')">▶ Nouvelle partie</button><button onclick="go('players')">👥 Joueurs</button><small class="mut">version 5 · calibrage corrigé</small></div>`;
 const vPlayers=()=>`<header><button onclick="go('home')">‹</button><h2>Joueurs</h2><button class="p" onclick="openM()">＋ Ajouter</button></header><div class="sc">`+
 (players.length?players.map(p=>`<div class="row"><b class="av">${esc(p.n[0].toUpperCase())}</b><span class="g">${esc(p.n)}</span>`+
 (del==p.id?`<span>Supprimer ?</span><button class="p" onclick="rm('${p.id}')">Oui</button><button onclick="del=0;R()">Non</button>`
@@ -134,7 +135,7 @@ const vModal=()=>`<div class="ov"><div class="md"><h3>${M.id?'Renommer le joueur
 <input id="ni" type="text" maxlength="20" value="${esc(M.v)}" placeholder="Prénom" autocapitalize="words" onkeydown="if(event.key=='Enter')okM()" oninput="$('#me').textContent=''">
 <div class="err" id="me"></div><button class="p" onclick="okM()">${M.id?'Enregistrer':'Ajouter'}</button><button onclick="M=null;R()">Annuler</button></div></div>`;
 
-function R(){$('#app').innerHTML=({home:vHome,players:vPlayers,setup:vSetup,game:vGame})[view]()+(M?vModal():'');if(view=='game'){requestAnimationFrame(fit);attach()}else if(cam.on)camOff()}
+function R(){$('#app').innerHTML=({home:vHome,players:vPlayers,setup:vSetup,game:vGame})[view]()+(M?vModal():'');$('#app').className=view=='game'&&cam.on&&cam.mode!='run'?'cal':'';if(view=='game'){requestAnimationFrame(fit);attach()}else if(cam.on)camOff()}
 
 /* ---------- Cible ---------- */
 function fit(){const w=$('#bw'),cv=$('#cv');if(!w||!cv)return;const s=Math.floor(Math.min(w.clientWidth,w.clientHeight)),d=window.devicePixelRatio||1;
@@ -155,9 +156,9 @@ const rings=h.m==2?[[162/170,1]]:h.m==3?[[99/170,107/170]]:[[15.9/170,99/170],[1
 rings.forEach(([ri,ro])=>{c.beginPath();c.arc(cx,cx,R0*ro,a0,a1);c.arc(cx,cx,R0*ri,a1,a0,true);c.closePath();c.stroke()})}}
 if(mk){const px=cx+mk.x*R0,py=cx+mk.y*R0;c.fillStyle='#ffc107';c.strokeStyle='#000';c.lineWidth=2;c.beginPath();c.arc(px,py,S/70,0,7);c.fill();c.stroke()}}
 /* ---------- Caméra : calibrage + détection (expérimental) ---------- */
-const N=200,CW=640,CAL=[['20 | 1',9],['6 | 10',99],['3 | 19',189],['11 | 14',279]],rd=Math.PI/180;
+const N=200,CW=720,CAL=[['20 | 1',9],['6 | 10',99],['3 | 19',189],['11 | 14',279]],rd=Math.PI/180;
 const BP=CAL.map(c=>[Math.sin(c[1]*rd),-Math.cos(c[1]*rd)]);   // repères sur la cible (rayon 1, y vers le bas)
-const cam={on:0,s:null,mode:'tap',pts:[],H:null,F:[0,0],ref:null,prev:null,calm:0,rm:0,last:0,drag:-1,cand:null,msg:''};
+const cam={on:0,s:null,mode:'tap',pts:[],H:null,F:[0,0],ref:null,prev:null,calm:0,rm:0,last:0,drag:-1,cand:null,msg:'',idle:0,n:0,st:''};
 const vid=document.createElement('video'),cc=document.createElement('canvas'),cap=cc.getContext('2d'),ovc=document.createElement('canvas');
 vid.setAttribute('playsinline','');vid.setAttribute('webkit-playsinline','');vid.setAttribute('muted','');vid.muted=true;
 ovc.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
@@ -189,20 +190,27 @@ for(let i=0;i<20;i++){const t=18*i*rd,p=proj(cam.H,Math.sin(t)*.8,-Math.cos(t)*.
 if(cam.mode!='run')cam.pts.forEach((p,i)=>{c.fillStyle='#ffc107';c.strokeStyle='#000';c.lineWidth=2;c.beginPath();c.arc(p[0]*cc.width,p[1]*cc.height,W/55,0,7);c.fill();c.stroke();
 c.fillStyle='#fff';c.font='bold '+W/30+'px system-ui';c.fillText(CAL[i][0],p[0]*cc.width,p[1]*cc.height-W/32)})}
 function camHTML(){if(!cam.on)return'';
-if(cam.mode=='run')return`<div id="vw" class="sm"></div><div class="cmsg">${cam.rm?'🖐 Retire tes fléchettes (la caméra attend)':(cam.msg||'📷 Caméra active')} · <a href="#" onclick="camRe();return false">Recalibrer</a></div>`;
+if(cam.mode=='run')return`<div id="vw" class="sm"></div><div class="cmsg">${cam.rm?'🖐 Retire tes fléchettes (la caméra attend)':(cam.msg||'📷 Caméra active')} · <a href="#" onclick="camRe();return false">Recalibrer</a></div><div class="cmsg" id="cst">${cam.st||''}</div>`;
 if(cam.mode=='adj')return`<div class="cmsg">${cam.auto?'✅ <b>Cible détectée</b> : vérifie que la grille colle aux fils et aux numéros (20 en haut). Ajuste si besoin en faisant glisser les points jaunes, puis valide.':'<b>Ajuste</b> : fais glisser les points jaunes pour que la grille colle aux fils et aux numéros de ta cible, puis valide.'}</div><div id="vw"></div><div class="cmsg"><button class="p" onclick="camOK()">Valider</button> <button onclick="camRe()">Refaire</button></div>`;
 return`<div class="cmsg">${cam.pts.length?'<b>Calibrage '+(cam.pts.length+1)+'/4</b> : touche':'🔍 <b>Recherche automatique de la cible…</b> Cadre toute la cible, bien éclairée : rien à toucher. Si rien ne se passe, touche'} sur la vidéo le fil entre <b>${CAL[cam.pts.length][0]}</b> (bord extérieur du double)</div><div id="vw"></div><div class="cmsg" id="cdbg">${cam.dbg||''}</div>`}
+function syncCC(){const vw=vid.videoWidth,vh=vid.videoHeight;if(!vw)return;const k=CW/Math.max(vw,vh),ww=Math.round(vw*k),hh=Math.round(vh*k);
+if(cc.width!=ww||cc.height!=hh){cc.width=ww;cc.height=hh;cam.ref=null}}
+/* le conteneur a EXACTEMENT la proportion de la vidéo : la grille et les points se superposent sans décalage */
+function sizeVw(){const w=$('#vw');if(!w||!vid.videoWidth)return;const ar=vid.videoWidth/vid.videoHeight,av=Math.max(120,w.parentNode.clientWidth-24),
+mh=Math.floor(window.innerHeight*(cam.mode=='run'?.2:.55)),wd=Math.min(av,mh*ar);
+w.style.width=Math.round(wd)+'px';w.style.height=Math.round(wd/ar)+'px';w.style.margin='0 auto'}
 function attach(){const w=$('#vw');if(!w||!cam.on){if(!cam.on)vid.style.display='none';return}
-w.appendChild(vid);vid.style.display='block';w.appendChild(ovc);ovDraw();const pl=vid.play();if(pl&&pl.catch)pl.catch(()=>{})}
+syncCC();w.appendChild(vid);vid.style.display='block';w.appendChild(ovc);sizeVw();ovDraw();const pl=vid.play();if(pl&&pl.catch)pl.catch(()=>{})}
 function camOff(){if(cam.s){cam.s.getTracks().forEach(t=>t.stop());cam.s=null}cam.on=0;cam.mode='tap';cam.pts=[];cam.H=null;vid.srcObject=null}
 function camRe(){cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.auto=0;R()}
 function camOK(){cam.F=foot(cam.H,cc.width,cc.height)||[0,0];cam.mode='run';cam.ref=null;cam.prev=null;cam.rm=0;cam.cand=null;cam.msg='';R()}
+const vres=()=>{syncCC();sizeVw();ovDraw()};vid.addEventListener('loadedmetadata',vres);vid.addEventListener('resize',vres);
 async function camT(){if(cam.on){camOff();R();return}
 try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nosupport');
 cam.s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}},audio:false});
-vid.srcObject=cam.s;cam.on=1;cam.auto=0;cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.rm=0;cam.msg='';R();
+vid.srcObject=cam.s;cam.on=1;cam.auto=0;cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.rm=0;cam.msg='';cam.dbg='';R();
 if(!vid.videoWidth)await new Promise(r=>{vid.onloadedmetadata=r});
-cc.width=CW;cc.height=Math.round(CW*vid.videoHeight/vid.videoWidth);ovDraw()}
+vres()}
 catch(e){camOff();R();toast('Caméra indisponible : ouvre le lien dans Safari et autorise la caméra',1)}}
 /* Saisie des repères (toucher) puis ajustement (glisser) sur la vidéo */
 function vpos(e){const t=(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e,r=vid.getBoundingClientRect();return[(t.clientX-r.left)/r.width,(t.clientY-r.top)/r.height]}
@@ -216,28 +224,37 @@ vid.addEventListener('touchstart',vdn,{passive:false});vid.addEventListener('tou
 vid.addEventListener('mousedown',vdn);window.addEventListener('mousemove',vmv);window.addEventListener('mouseup',vup);
 /* Correction : un tap sur la cible juste après une détection REMPLACE la détection (sinon, il ajoute une fléchette) */
 function man(d){if(cam.on&&cam.last&&Date.now()-cam.last<6000&&G.h.length){cam.last=0;cam.rm=0;und()}tr(d)}
-/* Cherche la fléchette : plus gros paquet de pixels changés ; pointe = moyenne des pixels les plus proches de F */
-function find(cur,ref,min){const L=N*N;let o=0;for(let k=0;k<L;k++)o+=cur[k]-ref[k];o/=L;const m=new Uint8Array(L);
-for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=(i+.5)/N*2.2-1.1,v=(j+.5)/N*2.2-1.1,k=j*N+i;if(u*u+v*v<=1.3&&Math.abs(cur[k]-ref[k]-o)>30)m[k]=1}
+/* Cherche la fléchette : plus gros paquet de pixels dont la couleur a changé ; pointe = moyenne des pixels les plus proches de F */
+function find(cur,ref,min){const L=N*N;let o0=0,o1=0,o2=0;
+for(let k=0;k<L;k++){const q=3*k;o0+=cur[q]-ref[q];o1+=cur[q+1]-ref[q+1];o2+=cur[q+2]-ref[q+2]}o0/=L;o1/=L;o2/=L;
+const m=new Uint8Array(L);
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=(i+.5)/N*2.2-1.1,v=(j+.5)/N*2.2-1.1,k=j*N+i,q=3*k;
+if(u*u+v*v<=1.3&&Math.abs(cur[q]-ref[q]-o0)+Math.abs(cur[q+1]-ref[q+1]-o1)+Math.abs(cur[q+2]-ref[q+2]-o2)>45)m[k]=1}
 const m0=new Uint8Array(m);for(let k=0;k<L;k++)if(m0[k]){const i=k%N;if(i>0)m[k-1]=1;if(i<N-1)m[k+1]=1;if(k>=N)m[k-N]=1;if(k+N<L)m[k+N]=1}
 let best=null;
 for(let s=0;s<L;s++){if(m[s]!=1)continue;const st=[s],bl=[];m[s]=2;
 while(st.length){const k=st.pop();bl.push(k);const i=k%N;[i>0?k-1:-1,i<N-1?k+1:-1,k-N,k+N].forEach(q=>{if(q>=0&&q<L&&m[q]==1){m[q]=2;st.push(q)}})}
 if(!best||bl.length>best.length)best=bl}
+cam.n=best?best.length:0;
 if(!best||best.length<min||best.length>3000)return null;
 const F=cam.F,ds=best.map(k=>{const u=(k%N+.5)/N*2.2-1.1,v=(Math.floor(k/N)+.5)/N*2.2-1.1;return[(u-F[0])*(u-F[0])+(v-F[1])*(v-F[1]),u,v]}).sort((a,b)=>a[0]-b[0]);
 const n=Math.max(3,Math.round(ds.length*.04));let x=0,y=0;for(let i=0;i<n;i++){x+=ds[i][1];y+=ds[i][2]}return{x:x/n,y:y/n}}
-function tick(){autoStep();if(!cam.on||cam.mode!='run'||view!='game'||!G||G.fin||vid.readyState<2||!cc.width)return;
-cap.drawImage(vid,0,0,cc.width,cc.height);const d=cap.getImageData(0,0,cc.width,cc.height).data,h=cam.H,cur=new Uint8Array(N*N);
+function tick(){autoStep();if(!cam.on||cam.mode!='run'||view!='game'||!G||G.fin||vid.readyState<2)return;
+syncCC();if(!cc.width)return;if(vid.paused){const pl=vid.play();if(pl&&pl.catch)pl.catch(()=>{})}
+const S=t=>{cam.st=t;const e=$('#cst');if(e)e.textContent=t};
+cap.drawImage(vid,0,0,cc.width,cc.height);const d=cap.getImageData(0,0,cc.width,cc.height).data,h=cam.H,cur=new Uint8Array(N*N*3);
 for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=(i+.5)/N*2.2-1.1,v=(j+.5)/N*2.2-1.1,w=h[6]*u+h[7]*v+1,x=((h[0]*u+h[1]*v+h[2])/w)|0,y=((h[3]*u+h[4]*v+h[5])/w)|0;
-if(x>=0&&y>=0&&x<cc.width&&y<cc.height){const k=(y*cc.width+x)*4;cur[j*N+i]=(d[k]+d[k+1]+d[k+2])/3}}
-if(!cam.ref){cam.ref=cam.prev=cur;return}
-let s=0;for(let k=0;k<cur.length;k++)s+=Math.abs(cur[k]-cam.prev[k]);cam.prev=cur;
-if(s/cur.length>4){cam.calm=0;cam.cand=null;return}
-if(++cam.calm<3)return;
-const p=find(cur,cam.ref,cam.rm?8:28);if(!p){cam.cand=null;return}
+if(x>=0&&y>=0&&x<cc.width&&y<cc.height){const k=(y*cc.width+x)*4,q=(j*N+i)*3;cur[q]=d[k];cur[q+1]=d[k+1];cur[q+2]=d[k+2]}}
+if(!cam.ref){cam.ref=cam.prev=cur;S('Image de référence enregistrée');return}
+let mv=0;for(let q=0;q<cur.length;q+=3)if(Math.abs(cur[q]-cam.prev[q])+Math.abs(cur[q+1]-cam.prev[q+1])+Math.abs(cur[q+2]-cam.prev[q+2])>60)mv++;cam.prev=cur;
+if(mv>N*N*.02){cam.calm=0;cam.cand=null;S('Mouvement dans l’image…');return}
+if(++cam.calm<3){S('Stabilisation…');return}
+const p=find(cur,cam.ref,cam.rm?8:24);
+if(!p){cam.cand=null;S(cam.rm?'🖐 Retire tes fléchettes':'En attente d’une fléchette (changement : '+cam.n+' px)');
+if(cam.n>0&&++cam.idle>=15){cam.ref=cur;cam.idle=0}return}      /* 3 s calmes sans fléchette reconnue : on remet la référence à jour */
+cam.idle=0;
 const c=cam.cand;if(c&&Math.abs(c.x-p.x)<.06&&Math.abs(c.y-p.y)<.06)c.n++;else cam.cand={x:p.x,y:p.y,n:1};
-if(cam.cand.n<2)return;                       /* même position sur 2 analyses de suite */
+if(cam.cand.n<2){S('Fléchette en cours de détection…');return}      /* même position sur 2 analyses de suite */
 cam.cand=null;cam.ref=cur;
 if(cam.rm){cam.rm=0;R();return}
 mk=p;const dd=sc(p.x,p.y);cam.last=Date.now();cam.msg='Détecté : '+lab(dd)+' · touche la cible dans les 6 s pour corriger';tr(dd)}
@@ -321,7 +338,7 @@ const x=t.getContext('2d'),id=x.createImageData(m.W,m.H);
 for(let i=0;i<m.W*m.H;i++){if(m.R[i]||m.G[i]){id.data[i*4]=m.R[i]?255:0;id.data[i*4+1]=m.G[i]?255:0;id.data[i*4+3]=170}}
 x.putImageData(id,0,0);c.clearRect(0,0,ovc.width,ovc.height);c.drawImage(t,0,0,ovc.width,ovc.height)}}
 setInterval(tick,200);
-window.addEventListener('resize',()=>{if(view=='game')fit()});
+window.addEventListener('resize',()=>{if(view=='game'){fit();sizeVw()}});
 R();
 </script>
 </body>
