@@ -111,7 +111,7 @@ function tg(id){const i=sel.indexOf(id);i<0?sel.push(id):sel.splice(i,1);R()}
 
 /* ---------- Vues ---------- */
 const vHome=()=>`<div class="home"><div style="font-size:72px">🎯</div><h1>Darts Counter</h1>
-<button class="p" onclick="go('setup')">▶ Nouvelle partie</button><button onclick="go('players')">👥 Joueurs</button><small class="mut">version 6 · points non écrasés</small></div>`;
+<button class="p" onclick="go('setup')">▶ Nouvelle partie</button><button onclick="go('players')">👥 Joueurs</button><small class="mut">version 7 · détection renforcée</small></div>`;
 const vPlayers=()=>`<header><button onclick="go('home')">‹</button><h2>Joueurs</h2><button class="p" onclick="openM()">＋ Ajouter</button></header><div class="sc">`+
 (players.length?players.map(p=>`<div class="row"><b class="av">${esc(p.n[0].toUpperCase())}</b><span class="g">${esc(p.n)}</span>`+
 (del==p.id?`<span>Supprimer ?</span><button class="p" onclick="rm('${p.id}')">Oui</button><button onclick="del=0;R()">Non</button>`
@@ -158,7 +158,7 @@ if(mk){const px=cx+mk.x*R0,py=cx+mk.y*R0;c.fillStyle='#ffc107';c.strokeStyle='#0
 /* ---------- Caméra : calibrage + détection (expérimental) ---------- */
 const N=200,CW=720,CAL=[['20 | 1',9],['6 | 10',99],['3 | 19',189],['11 | 14',279]],rd=Math.PI/180;
 const BP=CAL.map(c=>[Math.sin(c[1]*rd),-Math.cos(c[1]*rd)]);   // repères sur la cible (rayon 1, y vers le bas)
-const cam={on:0,s:null,mode:'tap',pts:[],H:null,F:[0,0],ref:null,prev:null,calm:0,rm:0,last:0,drag:-1,cand:null,msg:'',idle:0,n:0,st:'',noAuto:0};
+const cam={on:0,s:null,mode:'tap',pts:[],H:null,F:[0,0],ref:null,prev:null,calm:0,rm:0,last:0,drag:-1,cand:null,msg:'',idle:0,n:0,st:'',noAuto:0,hist:[],warm:0,why:'',tipInfo:null,D:3};
 const vid=document.createElement('video'),cc=document.createElement('canvas'),cap=cc.getContext('2d'),ovc=document.createElement('canvas');
 vid.setAttribute('playsinline','');vid.setAttribute('webkit-playsinline','');vid.setAttribute('muted','');vid.muted=true;
 ovc.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
@@ -177,7 +177,7 @@ const L=(Math.hypot(r1[0],r1[1],r1[2])+Math.hypot(r2[0],r2[1],r2[2]))/2,k=(t[2]<
 r1=r1.map(x=>x*k);r2=r2.map(x=>x*k);t=t.map(x=>x*k);
 const r3=[r1[1]*r2[2]-r1[2]*r2[1],r1[2]*r2[0]-r1[0]*r2[2],r1[0]*r2[1]-r1[1]*r2[0]],d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const C=[-d(r1,t),-d(r2,t),-d(r3,t)];
-return isFinite(C[0]+C[1]+C[2])&&Math.abs(C[2])>.3&&Math.abs(C[0])<12&&Math.abs(C[1])<12?[C[0],C[1]]:null}
+return isFinite(C[0]+C[1]+C[2])&&Math.abs(C[2])>.3&&Math.abs(C[0])<12&&Math.abs(C[1])<12?[C[0],C[1],Math.abs(C[2])]:null}
 /* Grille des zones tracée sur la vidéo : anneaux (double, triple, bull), 20 secteurs et leurs numéros */
 function ovDraw(){if(!cc.width)return;ovc.width=cc.width;ovc.height=cc.height;const c=ovc.getContext('2d'),W=cc.width;
 if(cam.H&&cam.pts.length==4){c.lineWidth=Math.max(1.5,W/320);
@@ -203,7 +203,7 @@ function attach(){const w=$('#vw');if(!w||!cam.on){if(!cam.on)vid.style.display=
 syncCC();w.appendChild(vid);vid.style.display='block';w.appendChild(ovc);sizeVw();ovDraw();const pl=vid.play();if(pl&&pl.catch)pl.catch(()=>{})}
 function camOff(){if(cam.s){cam.s.getTracks().forEach(t=>t.stop());cam.s=null}cam.on=0;cam.mode='tap';cam.pts=[];cam.H=null;vid.srcObject=null}
 function camRe(auto){cam.mode='tap';cam.pts=[];cam.H=null;cam.ref=null;cam.auto=0;cam.dbg='';cam.noAuto=auto?0:1;R()}   /* « Refaire » = à la main ; « Recalibrer » = détection auto d’abord */
-function camOK(){cam.F=foot(cam.H,cc.width,cc.height)||[0,0];cam.mode='run';cam.ref=null;cam.prev=null;cam.rm=0;cam.cand=null;cam.msg='';R()}
+function camOK(){const ft=foot(cam.H,cc.width,cc.height)||[0,0,3];cam.F=[ft[0],ft[1]];cam.D=ft[2]||3;cam.mode='run';cam.ref=null;cam.prev=null;cam.rm=0;cam.cand=null;cam.hist=[];cam.msg='';cam.warm=Date.now()+2500;R()}
 const vres=()=>{syncCC();sizeVw();ovDraw()};vid.addEventListener('loadedmetadata',vres);vid.addEventListener('resize',vres);
 async function camT(){if(cam.on){camOff();R();return}
 try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nosupport');
@@ -223,41 +223,88 @@ function vup(){cam.drag=-1}
 vid.addEventListener('touchstart',vdn,{passive:false});vid.addEventListener('touchmove',vmv,{passive:false});vid.addEventListener('touchend',vup);
 vid.addEventListener('mousedown',vdn);window.addEventListener('mousemove',vmv);window.addEventListener('mouseup',vup);
 /* Correction : un tap sur la cible juste après une détection REMPLACE la détection (sinon, il ajoute une fléchette) */
-function man(d){if(cam.on&&cam.last&&Date.now()-cam.last<6000&&G.h.length){cam.last=0;cam.rm=0;und()}tr(d)}
-/* Cherche la fléchette : plus gros paquet de pixels dont la couleur a changé ; pointe = moyenne des pixels les plus proches de F */
-function find(cur,ref,min){const L=N*N;let o0=0,o1=0,o2=0;
+function man(d){if(cam.on&&cam.last&&Date.now()-cam.last<10000&&G.h.length){cam.last=0;cam.rm=0;und()}tr(d)}
+/* Redresse l’image caméra en une grille N x N (cible vue de face). Chaque case = moyenne de 4 échantillons : moins de bruit, moins sensible aux tremblements */
+function warp(d,h){const W=cc.width,Hc=cc.height,cur=new Uint8Array(N*N*3);
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){let r=0,g=0,b=0,c=0;
+for(let sy=0;sy<2;sy++)for(let sx=0;sx<2;sx++){const u=(i+.25+.5*sx)/N*2.2-1.1,v=(j+.25+.5*sy)/N*2.2-1.1,w=h[6]*u+h[7]*v+1,x=((h[0]*u+h[1]*v+h[2])/w)|0,y=((h[3]*u+h[4]*v+h[5])/w)|0;
+if(x>=0&&y>=0&&x<W&&y<Hc){const k=(y*W+x)*4;r+=d[k];g+=d[k+1];b+=d[k+2];c++}}
+if(c){const q=(j*N+i)*3;cur[q]=r/c;cur[q+1]=g/c;cur[q+2]=b/c}}
+return cur}
+/* Pointe de la fléchette : on cherche l’axe du paquet de pixels, puis l’extrémité la plus FINE (les plumes sont larges) ; le point le plus proche du téléphone (F) sert d’indice complémentaire */
+function tipOf(px){const n=px.length,U=new Float32Array(n),V=new Float32Array(n);let mx=0,my=0;
+for(let i=0;i<n;i++){const k=px[i];U[i]=(k%N+.5)/N*2.2-1.1;V[i]=(Math.floor(k/N)+.5)/N*2.2-1.1;mx+=U[i];my+=V[i]}mx/=n;my/=n;
+let a=0,b=0,c=0;for(let i=0;i<n;i++){const x=U[i]-mx,y=V[i]-my;a+=x*x;b+=x*y;c+=y*y}a/=n;b/=n;c/=n;
+const tr=a+c,ds=Math.sqrt(Math.max(0,tr*tr/4-(a*c-b*b))),l1=tr/2+ds,l2=Math.max(tr/2-ds,1e-9),el=Math.sqrt(l1/l2);
+let ax=Math.abs(b)>1e-12?[l1-c,b]:(a>=c?[1,0]:[0,1]);const an=Math.hypot(ax[0],ax[1]);ax=[ax[0]/an,ax[1]/an];
+const T=new Float32Array(n);let t0=1e9,t1=-1e9;for(let i=0;i<n;i++){T[i]=(U[i]-mx)*ax[0]+(V[i]-my)*ax[1];if(T[i]<t0)t0=T[i];if(T[i]>t1)t1=T[i]}
+const Ln=t1-t0;let nA=0,nB=0;for(let i=0;i<n;i++){if(T[i]<t0+Ln*.25)nA++;else if(T[i]>t1-Ln*.25)nB++}
+const F=cam.F,pa=[mx+ax[0]*t0,my+ax[1]*t0],pb=[mx+ax[0]*t1,my+ax[1]*t1],dA=Math.hypot(pa[0]-F[0],pa[1]-F[1]),dB=Math.hypot(pb[0]-F[0],pb[1]-F[1]);
+const thin=(nB-nA)/(nA+nB+1),near=(dB-dA)/(dA+dB+1e-9),s=thin*(el>1.8?1:.3)+near*.6;let end=s>0?0:1;
+const rA=Math.hypot(pa[0],pa[1]),rB=Math.hypot(pb[0],pb[1]);if(end==0&&rA>1&&rB<=1)end=1;else if(end==1&&rB>1&&rA<=1)end=0;   /* la pointe est forcément plantée DANS la cible */
+const tf=cam.tipFrac!==undefined?cam.tipFrac:.1,lim=end?t1-Math.max(Ln*tf,.012):t0+Math.max(Ln*tf,.012);let x=0,y=0,m=0;
+for(let i=0;i<n;i++){if(end?T[i]>=lim:T[i]<=lim){x+=U[i];y+=V[i];m++}}
+cam.tipInfo={el,thin,near,end,len:Ln};
+if(el<1.25){const F2=cam.F,kk=1-(cam.hc!==undefined?cam.hc:.55)/(cam.D||3);   /* paquet rond : on ramène le centre des plumes sur la pointe (perspective) */
+return{x:F2[0]+(mx-F2[0])*kk,y:F2[1]+(my-F2[1])*kk}}
+return m?{x:x/m,y:y/m}:{x:mx,y:my}}
+/* Cherche la fléchette : plus gros paquet de pixels dont la couleur a changé. Un pixel n’est « changé » que s’il diffère de TOUS ses voisins (3x3) dans la référence : un tremblement d’1 pixel ne compte pas */
+function find(cur,ref,min,lenient){const L=N*N;let o0=0,o1=0,o2=0;
 for(let k=0;k<L;k++){const q=3*k;o0+=cur[q]-ref[q];o1+=cur[q+1]-ref[q+1];o2+=cur[q+2]-ref[q+2]}o0/=L;o1/=L;o2/=L;
-const m=new Uint8Array(L);
-for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=(i+.5)/N*2.2-1.1,v=(j+.5)/N*2.2-1.1,k=j*N+i,q=3*k;
-if(u*u+v*v<=1.3&&Math.abs(cur[q]-ref[q]-o0)+Math.abs(cur[q+1]-ref[q+1]-o1)+Math.abs(cur[q+2]-ref[q+2]-o2)>45)m[k]=1}
+const m=new Uint8Array(L),Dm=new Uint16Array(L),TH=45;
+for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){const u=(i+.5)/N*2.2-1.1,v=(j+.5)/N*2.2-1.1;if(u*u+v*v>1.3)continue;
+const k=j*N+i,q=3*k,c0=cur[q]-o0,c1=cur[q+1]-o1,c2=cur[q+2]-o2;let mn=1e9;
+for(let dy=-1;dy<=1&&mn>TH;dy++)for(let dx=-1;dx<=1;dx++){const r=3*(k+dy*N+dx),sd=Math.abs(c0-ref[r])+Math.abs(c1-ref[r+1])+Math.abs(c2-ref[r+2]);if(sd<mn)mn=sd;if(mn<=TH)break}
+if(mn>TH){m[k]=1;Dm[k]=Math.min(mn,999)}}
 const m0=new Uint8Array(m);for(let k=0;k<L;k++)if(m0[k]){const i=k%N;if(i>0)m[k-1]=1;if(i<N-1)m[k+1]=1;if(k>=N)m[k-N]=1;if(k+N<L)m[k+N]=1}
-let best=null;
+const comps=[];
 for(let s=0;s<L;s++){if(m[s]!=1)continue;const st=[s],bl=[];m[s]=2;
 while(st.length){const k=st.pop();bl.push(k);const i=k%N;[i>0?k-1:-1,i<N-1?k+1:-1,k-N,k+N].forEach(q=>{if(q>=0&&q<L&&m[q]==1){m[q]=2;st.push(q)}})}
-if(!best||bl.length>best.length)best=bl}
-cam.n=best?best.length:0;
-if(!best||best.length<min||best.length>3000)return null;
-const F=cam.F,ds=best.map(k=>{const u=(k%N+.5)/N*2.2-1.1,v=(Math.floor(k/N)+.5)/N*2.2-1.1;return[(u-F[0])*(u-F[0])+(v-F[1])*(v-F[1]),u,v]}).sort((a,b)=>a[0]-b[0]);
-const n=Math.max(3,Math.round(ds.length*.04));let x=0,y=0;for(let i=0;i<n;i++){x+=ds[i][1];y+=ds[i][2]}return{x:x/n,y:y/n}}
+comps.push(bl)}
+comps.sort((p,q)=>q.length-p.length);
+let best=comps.length?comps[0].slice():null,far=0;
+if(best){let sx=0,sy=0;for(const k of best){sx+=k%N;sy+=(k/N)|0}sx/=best.length;sy/=best.length;
+for(let i=1;i<comps.length;i++){const c=comps[i];let cx=0,cy=0;for(const k of c){cx+=k%N;cy+=(k/N)|0}cx/=c.length;cy/=c.length;
+if(Math.hypot(cx-sx,cy-sy)<=45){for(const k of c)best.push(k)}else{for(const k of c)if(m0[k])far++}}}   /* fragments proches = même fléchette ; fragments lointains = tremblement ou bruit */
+let tot=0;cam.n=best?best.length:0;cam.why='';cam.str=0;cam.others=0;cam.core=0;
+if(best){let cs=0,cn=0;for(const k of best)if(m0[k]){cs+=Dm[k];cn++}cam.str=cn?cs/cn:0;cam.core=cn;cam.others=far}
+if(!best||best.length<min)return null;
+if(best.length>1600){cam.why='trop grand';return null}                                   /* main, ombre, tremblement : pas une fléchette */
+let x0=1e9,x1=-1,y0=1e9,y1=-1;for(const k of best){const x=k%N,y=(k/N)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+if(Math.max(x1-x0,y1-y0)>110){cam.why='trop étendu';return null}
+/* ombre / changement de lumière : la couleur est simplement multipliée (cur = s x ref). Une fléchette REMPLACE les couleurs du fond : le résidu est grand */
+{let sxy=0,sxx=0,syy=0;for(const k of best)if(m0[k]){const q=3*k;for(let c=0;c<3;c++){const y=cur[q+c],x=ref[q+c];sxy+=x*y;sxx+=x*x;syy+=y*y}}
+const sc2=sxy/(sxx||1);cam.illum=(syy-2*sc2*sxy+sc2*sc2*sxx)/(syy||1);cam.illumS=sc2}
+/* une fléchette = UN paquet net ; un tremblement ou du bruit = beaucoup de petits fragments faibles */
+if(!lenient){if(cam.others>60+.5*cam.core){cam.why='trop de petits changements';return null}if(cam.str<120){cam.why='changement faible';return null}
+if(cam.illum<.10&&cam.core>=60){cam.why='ombre / lumière';return null}}
+cam.blob=best;const tip=tipOf(best),rr=Math.hypot(tip.x,tip.y);if(rr>1.12){cam.why='hors cible';return null}   /* la pointe doit être sur la cible */
+if(rr>.995){tip.x*=.99/rr;tip.y*=.99/rr}                                                          /* juste au bord : on la ramène sur le double */
+return tip}
+function wireMm(x,y){const r=Math.hypot(x,y);let d=1e9;[6.35,15.9,99,107,162,170].forEach(m=>{d=Math.min(d,Math.abs(r*170-m))});   /* distance (mm) au fil le plus proche : anneaux ... */
+if(r*170>15.9){let deg=Math.atan2(x,-y)*180/Math.PI;if(deg<0)deg+=360;const m=((deg-9)%18+18)%18;d=Math.min(d,r*170*Math.min(m,18-m)*Math.PI/180)}   /* ... et séparations de secteurs */
+return d}
 function tick(){autoStep();if(!cam.on||cam.mode!='run'||view!='game'||!G||G.fin||vid.readyState<2)return;
 syncCC();if(!cc.width)return;if(vid.paused){const pl=vid.play();if(pl&&pl.catch)pl.catch(()=>{})}
 const S=t=>{cam.st=t;const e=$('#cst');if(e)e.textContent=t};
-cap.drawImage(vid,0,0,cc.width,cc.height);const d=cap.getImageData(0,0,cc.width,cc.height).data,h=cam.H,cur=new Uint8Array(N*N*3);
-for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=(i+.5)/N*2.2-1.1,v=(j+.5)/N*2.2-1.1,w=h[6]*u+h[7]*v+1,x=((h[0]*u+h[1]*v+h[2])/w)|0,y=((h[3]*u+h[4]*v+h[5])/w)|0;
-if(x>=0&&y>=0&&x<cc.width&&y<cc.height){const k=(y*cc.width+x)*4,q=(j*N+i)*3;cur[q]=d[k];cur[q+1]=d[k+1];cur[q+2]=d[k+2]}}
-if(!cam.ref){cam.ref=cam.prev=cur;S('Image de référence enregistrée');return}
+cap.drawImage(vid,0,0,cc.width,cc.height);const cur=warp(cap.getImageData(0,0,cc.width,cc.height).data,cam.H);
+const rst=()=>{cam.ref=cur;cam.cand=null;cam.hist=[];cam.idle=0};
+if(Date.now()<cam.warm){rst();cam.prev=cur;cam.calm=0;S('Initialisation de la caméra…');return}
+if(!cam.ref){rst();cam.prev=cur;S('Image de référence enregistrée');return}
 let mv=0;for(let q=0;q<cur.length;q+=3)if(Math.abs(cur[q]-cam.prev[q])+Math.abs(cur[q+1]-cam.prev[q+1])+Math.abs(cur[q+2]-cam.prev[q+2])>60)mv++;cam.prev=cur;
 if(mv>N*N*.02){cam.calm=0;cam.cand=null;S('Mouvement dans l’image…');return}
 if(++cam.calm<3){S('Stabilisation…');return}
-const p=find(cur,cam.ref,cam.rm?8:24);
-if(!p){cam.cand=null;S(cam.rm?'🖐 Retire tes fléchettes':'En attente d’une fléchette (changement : '+cam.n+' px)');
-if(cam.n>0&&++cam.idle>=15){cam.ref=cur;cam.idle=0}return}      /* 3 s calmes sans fléchette reconnue : on remet la référence à jour */
+const min=cam.rm?10:36,p=find(cur,cam.ref,min,cam.rm);cam.hist.push(cam.n);if(cam.hist.length>8)cam.hist.shift();
+if(!p){cam.cand=null;S(cam.rm?'🖐 Retire tes fléchettes':'En attente d’une fléchette (changement : '+cam.n+' px'+(cam.why?', '+cam.why:'')+')');
+if(cam.n>0&&++cam.idle>=15)rst();return}      /* 3 s calmes sans fléchette reconnue : on remet la référence à jour */
 cam.idle=0;
-const c=cam.cand;if(c&&Math.abs(c.x-p.x)<.06&&Math.abs(c.y-p.y)<.06)c.n++;else cam.cand={x:p.x,y:p.y,n:1};
-if(cam.cand.n<2){S('Fléchette en cours de détection…');return}      /* même position sur 2 analyses de suite */
-cam.cand=null;cam.ref=cur;
-if(cam.rm){cam.rm=0;R();return}
-mk=p;const dd=sc(p.x,p.y);cam.last=Date.now();cam.st='En attente de la fléchette suivante';cam.msg='Détecté : '+lab(dd)+' · touche la cible dans les 6 s pour corriger';tr(dd)}
+const c=cam.cand;
+if(!c||Math.abs(c.x-p.x)>=.05||Math.abs(c.y-p.y)>=.05){cam.cand={x:p.x,y:p.y,n:1,pre:cam.hist[cam.hist.length-2]};S('Fléchette en cours de détection…');return}
+c.n++;c.x=p.x;c.y=p.y;
+if(c.n<(cam.rm?2:3)){S('Fléchette en cours de détection…');return}      /* même position sur 3 analyses de suite */
+if(cam.rm){rst();cam.rm=0;R();return}
+if(c.pre!==undefined&&c.pre>=min){rst();S('Changement progressif ignoré');return}   /* une vraie fléchette APPARAÎT d’un coup ; une dérive de lumière, non */
+rst();mk=p;const dd=sc(p.x,p.y);cam.last=Date.now();cam.st='En attente de la fléchette suivante';const wm=wireMm(p.x,p.y);cam.msg='Détecté : '+lab(dd)+(wm<2.5?' · ⚠ proche d’un fil : vérifie':'')+' · touche la cible dans les 10 s pour corriger';tr(dd)}
 /* ---------- Calibrage automatique : on retrouve les anneaux rouge/vert (doubles, triples) dans l’image ---------- */
 function blur(a,W,H,r){const t=new Float32Array(W*H),o=new Float32Array(W*H),n=2*r+1;
 for(let y=0;y<H;y++){const b=y*W;let s=0;for(let x=0;x<=r&&x<W;x++)s+=a[b+x];
